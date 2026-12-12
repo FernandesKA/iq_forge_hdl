@@ -48,6 +48,12 @@ proc create_root_design { parentCell } {
   set SPI0_SS_O_0 [ create_bd_port -dir O SPI0_SS_O_0 ]
   set SPI0_MOSI_O_0 [ create_bd_port -dir O SPI0_MOSI_O_0 ]
   set SPI0_MISO_I_0 [ create_bd_port -dir I SPI0_MISO_I_0 ]
+  set i_rx_clk_p [ create_bd_port -dir I -type clk i_rx_clk_p ]
+  set i_rx_clk_n [ create_bd_port -dir I -type clk i_rx_clk_n ]
+  set i_rx_frame_p [ create_bd_port -dir I i_rx_frame_p ]
+  set i_rx_frame_n [ create_bd_port -dir I i_rx_frame_n ]
+  set i_rx_d_p [ create_bd_port -dir I -from 5 -to 0 i_rx_d_p ]
+  set i_rx_d_n [ create_bd_port -dir I -from 5 -to 0 i_rx_d_n ]
 
   # Create instance: processing_system7_0, and set properties
   set processing_system7_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 processing_system7_0 ]
@@ -214,6 +220,8 @@ proc create_root_design { parentCell } {
     CONFIG.PCW_UIPARAM_DDR_PARTNO {MT41J256M16 RE-125} \
     CONFIG.PCW_USB0_PERIPHERAL_ENABLE {0} \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
+    CONFIG.PCW_USE_FABRIC_INTERRUPT {1} \
+    CONFIG.PCW_IRQ_F2P_INTR {1} \
   ] $processing_system7_0
 
 
@@ -350,7 +358,29 @@ proc create_root_design { parentCell } {
 
   # Create instance: ps7_0_axi_periph, and set properties
   set ps7_0_axi_periph [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect:2.1 ps7_0_axi_periph ]
-  set_property CONFIG.NUM_MI {6} $ps7_0_axi_periph
+  set_property CONFIG.NUM_MI {7} $ps7_0_axi_periph
+
+  # Create instance: ad9361_rx_lvds_wrapper_0, and set properties
+  set block_name ad9361_rx_lvds_wrapper
+  set block_cell_name ad9361_rx_lvds_wrapper_0
+  if { [catch {set ad9361_rx_lvds_wrapper_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   } elseif { $ad9361_rx_lvds_wrapper_0 eq "" } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   }
+
+  # Create instance: rx_capture_wrapper_0, and set properties
+  set block_name rx_capture_wrapper
+  set block_cell_name rx_capture_wrapper_0
+  if { [catch {set rx_capture_wrapper_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   } elseif { $rx_capture_wrapper_0 eq "" } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   }
 
 
   # Create instance: rst_ps7_0_50M, and set properties
@@ -411,6 +441,7 @@ proc create_root_design { parentCell } {
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M03_AXI [get_bd_intf_pins ps7_0_axi_periph/M03_AXI] [get_bd_intf_pins axi_gpio_lfm_start/S_AXI]
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M04_AXI [get_bd_intf_pins ps7_0_axi_periph/M04_AXI] [get_bd_intf_pins axi_gpio_lfm_stop/S_AXI]
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M05_AXI [get_bd_intf_pins ps7_0_axi_periph/M05_AXI] [get_bd_intf_pins axi_gpio_lfm_incr/S_AXI]
+  connect_bd_intf_net -intf_net ps7_0_axi_periph_M06_AXI [get_bd_intf_pins ps7_0_axi_periph/M06_AXI] [get_bd_intf_pins rx_capture_wrapper_0/s_axi]
 
   # Create port connections
   connect_bd_net -net SPI0_MISO_I_0_1  [get_bd_ports SPI0_MISO_I_0] \
@@ -433,6 +464,30 @@ proc create_root_design { parentCell } {
   [get_bd_pins processing_system7_0/SPI0_SCLK_I]
   connect_bd_net -net const_spi0_ss_i_dout  [get_bd_pins const_spi0_ss_i/dout] \
   [get_bd_pins processing_system7_0/SPI0_SS_I]
+  connect_bd_net -net i_rx_clk_n_1  [get_bd_ports i_rx_clk_n] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_clk_n]
+  connect_bd_net -net i_rx_clk_p_1  [get_bd_ports i_rx_clk_p] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_clk_p]
+  connect_bd_net -net i_rx_d_n_1  [get_bd_ports i_rx_d_n] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_d_n]
+  connect_bd_net -net i_rx_d_p_1  [get_bd_ports i_rx_d_p] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_d_p]
+  connect_bd_net -net i_rx_frame_n_1  [get_bd_ports i_rx_frame_n] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_frame_n]
+  connect_bd_net -net i_rx_frame_p_1  [get_bd_ports i_rx_frame_p] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_frame_p]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_clk  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_clk] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_clk]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_data_i  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_data_i] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_data_i]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_data_q  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_data_q] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_data_q]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_valid  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_valid] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_valid]
+  connect_bd_net -net rx_capture_wrapper_0_o_rx_rst_n  [get_bd_pins rx_capture_wrapper_0/o_rx_rst_n] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rst_n]
+  connect_bd_net -net rx_capture_wrapper_0_o_irq  [get_bd_pins rx_capture_wrapper_0/o_irq] \
+  [get_bd_pins processing_system7_0/IRQ_F2P]
   connect_bd_net -net dds_rst_inv_Res  [get_bd_pins dds_rst_inv/Res] \
   [get_bd_pins dds_rst_n_and/Op2]
   connect_bd_net -net dds_rst_n_and_Res  [get_bd_pins dds_rst_n_and/Res] \
@@ -466,6 +521,8 @@ proc create_root_design { parentCell } {
   [get_bd_pins ps7_0_axi_periph/M03_ACLK] \
   [get_bd_pins ps7_0_axi_periph/M04_ACLK] \
   [get_bd_pins ps7_0_axi_periph/M05_ACLK] \
+  [get_bd_pins ps7_0_axi_periph/M06_ACLK] \
+  [get_bd_pins rx_capture_wrapper_0/s_axi_aclk] \
   [get_bd_pins ps7_0_axi_periph/ACLK]
   connect_bd_net -net processing_system7_0_FCLK_RESET0_N  [get_bd_pins processing_system7_0/FCLK_RESET0_N] \
   [get_bd_pins dds_rst_n_and/Op1] \
@@ -490,6 +547,8 @@ proc create_root_design { parentCell } {
   [get_bd_pins ps7_0_axi_periph/M03_ARESETN] \
   [get_bd_pins ps7_0_axi_periph/M04_ARESETN] \
   [get_bd_pins ps7_0_axi_periph/M05_ARESETN] \
+  [get_bd_pins ps7_0_axi_periph/M06_ARESETN] \
+  [get_bd_pins rx_capture_wrapper_0/s_axi_aresetn] \
   [get_bd_pins ps7_0_axi_periph/ARESETN]
   connect_bd_net -net slice_ad9361_enable_Dout  [get_bd_pins slice_ad9361_enable/Dout] \
   [get_bd_ports ad9361_enable]
@@ -521,6 +580,7 @@ proc create_root_design { parentCell } {
   assign_bd_address -offset 0x41230000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_lfm_start/S_AXI/Reg] -force
   assign_bd_address -offset 0x41240000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_lfm_stop/S_AXI/Reg] -force
   assign_bd_address -offset 0x41250000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_lfm_incr/S_AXI/Reg] -force
+  assign_bd_address -offset 0x42000000 -range 0x00020000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs rx_capture_wrapper_0/s_axi/reg0] -force
 
 
   # Restore current instance

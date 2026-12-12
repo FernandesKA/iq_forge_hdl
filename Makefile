@@ -2,7 +2,8 @@ TOP        := dds_tx_chain_tb
 SNAPSHOT   := $(TOP)_sim
 
 RTL_SRCS   := $(wildcard rtl/*.sv rtl/*/*.sv)
-SIM_SRCS   := $(wildcard sim/*.sv)
+# axil_master_bfm.sv is a body-less include stub, not a compilable module.
+SIM_SRCS   := $(filter-out sim/axil_master_bfm.sv,$(wildcard sim/*.sv))
 ALL_SRCS   := $(RTL_SRCS) $(SIM_SRCS)
 SINE_LUT_HEX := rtl/dds/sine_lut.hex
 # xsim's $readmemh (bare "sine_lut.hex" in sine_lut.sv, kept path-less so
