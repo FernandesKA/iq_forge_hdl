@@ -394,6 +394,43 @@ devmem 0x41000044 32 0x0
 «nobody cared». Для голой проверки `devmem` без драйвера смотреть
 `IRQ_STATUS`, а не `/proc/interrupts`.
 
+## `rx_capture` -- base `0x4200_0000`, 128 KiB (обе платформы)
+
+MVP-приёмник AD9361: упаковывает 12-битные I/Q в 32-битные слова
+(`I[15:0] << 16 | Q[15:0]`, знак расширен), переводит поток из домена
+`RX_CLK` в `FCLK_CLK0` через асинхронный FIFO и пишет конечное окно в
+BRAM. Чтение буфера -- обычными 32-битными словами через AXI4-Lite.
+RTL: `rtl/rx/rx_capture.sv`, `rtl/rx/async_fifo.sv`.
+
+| Офсет          | Имя          | Доступ | Reset         | Кратко |
+|----------------|--------------|--------|---------------|--------|
+| `0x0000`       | `ID`         | RO     | `0x5258_4350` | ASCII `"RXCP"` |
+| `0x0004`       | `VERSION`    | RO     | `0x0001_0000` | 1.0.0 |
+| `0x0008`       | `CTRL`       | RW/WO  | `0x0`         | `[0] start`, `[1] abort` (самосброс), `[2] reset` (уровень) |
+| `0x000C`       | `STATUS`     | RO     | `0x0`         | `[0] busy`, `[1] done`, `[2] overflow`, `[3] fifo_empty`, `[4] fifo_full`, `[5] armed`, `[6] rx_rst_n` |
+| `0x0010`       | `LEN`        | RW     | `16384`       | число сэмплов на захват, 1..16384 |
+| `0x0014`       | `COUNT`      | RO     | `0`           | сколько сэмплов уже записано |
+| `0x0018`       | `OVF_COUNT`  | RO     | `0`           | счётчик потерь FIFO, свободно бежит |
+| `0x001C`       | `IRQ_STATUS` | RW1C   | `0`           | `[0] done`, `[1] overflow` |
+| `0x0020`       | `IRQ_ENABLE` | RW     | `0`           | те же биты |
+| `0x0024`       | `IRQ_FORCE`  | WO     | `0`           | те же биты |
+| `0x10000`..`0x1FFFF` | буфер  | RO | `0` | 16384 x 32 бит, адрес = база + `0x10000` + `n*4` |
+
+`start` сначала сбрасывает хвост FIFO, затем пишет `LEN` сэмплов в буфер,
+поднимает `done` (и событие IRQ). `abort` останавливает захват и тоже
+осушает FIFO. `reset` держит `ad9361_rx_lvds` и FIFO в сбросе, пока не
+записан `0`. `done`/`overflow` в `IRQ_STATUS` ставятся независимо от
+`IRQ_ENABLE`; `o_irq = |(IRQ_STATUS & IRQ_ENABLE)`, уровень.
+
+`rx_capture` в BD подключён к `rx_clk`/`o_data_i`/`o_data_q`/`o_valid`
+десериализатора `ad9361_rx_lvds_wrapper_0`; его `o_rx_rst_n` -- сброс
+десериализатора (асинхронный assert, синхронный deassert в `RX_CLK`).
+
+Проверено на `pluto_sky` (AD9361 digital loopback, DDS sine): захват 4096
+сэмплов, `COUNT=4096`, `OVF_COUNT=0`, спектр -- чистый тон на 500 kHz и
+1 MHz при темпе loopback 25 MSPS. `CTRL.reset` очищает `COUNT`,
+`OVF_COUNT` и `STATUS.done`; без сброса `STATUS` сохраняет прошлый захват.
+
 ## `axi_gpio_ad9361_ctrl` -- base `0x4120_0000`
 
 | Offset  | Register    | Access | Reset | Description                          |

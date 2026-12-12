@@ -206,6 +206,8 @@ proc create_root_design { parentCell } {
     CONFIG.PCW_UIPARAM_DDR_PARTNO {MT41K256M16 RE-125} \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
     CONFIG.PCW_USE_S_AXI_GP0 {0} \
+    CONFIG.PCW_USE_FABRIC_INTERRUPT {1} \
+    CONFIG.PCW_IRQ_F2P_INTR {1} \
   ] $processing_system7_0
 
 
@@ -354,7 +356,7 @@ proc create_root_design { parentCell } {
 
   # Create instance: ps7_0_axi_periph, and set properties
   set ps7_0_axi_periph [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect:2.1 ps7_0_axi_periph ]
-  set_property CONFIG.NUM_MI {6} $ps7_0_axi_periph
+  set_property CONFIG.NUM_MI {7} $ps7_0_axi_periph
 
 
   # Create instance: rst_ps7_0_40M, and set properties
@@ -381,6 +383,17 @@ proc create_root_design { parentCell } {
   set debug_bridge_1 [ create_bd_cell -type ip -vlnv xilinx.com:ip:debug_bridge:3.0 debug_bridge_1 ]
   set_property CONFIG.C_DEBUG_MODE {1} $debug_bridge_1
 
+  # Create instance: rx_capture_wrapper_0, and set properties
+  set block_name rx_capture_wrapper
+  set block_cell_name rx_capture_wrapper_0
+  if { [catch {set rx_capture_wrapper_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   } elseif { $rx_capture_wrapper_0 eq "" } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   }
+
 
   # Create interface connections
   connect_bd_intf_net -intf_net processing_system7_0_DDR [get_bd_intf_ports DDR] [get_bd_intf_pins processing_system7_0/DDR]
@@ -393,6 +406,7 @@ proc create_root_design { parentCell } {
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M04_AXI [get_bd_intf_pins ps7_0_axi_periph/M04_AXI] [get_bd_intf_pins axi_gpio_lfm_incr/S_AXI]
   connect_bd_intf_net -intf_net debug_bridge_0_m0_bscan [get_bd_intf_pins debug_bridge_0/m0_bscan] [get_bd_intf_pins debug_bridge_1/S_BSCAN]
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M05_AXI [get_bd_intf_pins ps7_0_axi_periph/M05_AXI] [get_bd_intf_pins debug_bridge_0/S_AXI]
+  connect_bd_intf_net -intf_net ps7_0_axi_periph_M06_AXI [get_bd_intf_pins ps7_0_axi_periph/M06_AXI] [get_bd_intf_pins rx_capture_wrapper_0/s_axi]
 
   # Create port connections
   connect_bd_net -net SPI0_MISO_I_0_1  [get_bd_ports SPI0_MISO_I_0] \
@@ -428,8 +442,7 @@ proc create_root_design { parentCell } {
   connect_bd_net -net dds_rst_inv_Res  [get_bd_pins dds_rst_inv/Res] \
   [get_bd_pins dds_rst_n_and/Op2]
   connect_bd_net -net dds_rst_n_and_Res  [get_bd_pins dds_rst_n_and/Res] \
-  [get_bd_pins dds_tx_chain_wrapper_0/i_rst_n] \
-  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rst_n]
+  [get_bd_pins dds_tx_chain_wrapper_0/i_rst_n]
   connect_bd_net -net dds_tx_chain_wrapper_0_o_fb_clk_n  [get_bd_pins dds_tx_chain_wrapper_0/o_fb_clk_n] \
   [get_bd_ports o_fb_clk_n]
   connect_bd_net -net dds_tx_chain_wrapper_0_o_fb_clk_p  [get_bd_pins dds_tx_chain_wrapper_0/o_fb_clk_p] \
@@ -454,6 +467,18 @@ proc create_root_design { parentCell } {
   [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_frame_n]
   connect_bd_net -net i_rx_frame_p_1  [get_bd_ports i_rx_frame_p] \
   [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rx_frame_p]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_clk  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_clk] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_clk]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_data_i  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_data_i] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_data_i]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_data_q  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_data_q] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_data_q]
+  connect_bd_net -net ad9361_rx_lvds_wrapper_0_o_valid  [get_bd_pins ad9361_rx_lvds_wrapper_0/o_valid] \
+  [get_bd_pins rx_capture_wrapper_0/i_rx_valid]
+  connect_bd_net -net rx_capture_wrapper_0_o_rx_rst_n  [get_bd_pins rx_capture_wrapper_0/o_rx_rst_n] \
+  [get_bd_pins ad9361_rx_lvds_wrapper_0/i_rst_n]
+  connect_bd_net -net rx_capture_wrapper_0_o_irq  [get_bd_pins rx_capture_wrapper_0/o_irq] \
+  [get_bd_pins processing_system7_0/IRQ_F2P]
   connect_bd_net -net processing_system7_0_FCLK_CLK0  [get_bd_pins processing_system7_0/FCLK_CLK0] \
   [get_bd_pins dds_tx_chain_wrapper_0/i_clk] \
   [get_bd_pins processing_system7_0/M_AXI_GP0_ACLK] \
@@ -472,7 +497,9 @@ proc create_root_design { parentCell } {
   [get_bd_pins ps7_0_axi_periph/ACLK] \
   [get_bd_pins debug_bridge_0/s_axi_aclk] \
   [get_bd_pins debug_bridge_1/clk] \
-  [get_bd_pins ps7_0_axi_periph/M05_ACLK]
+  [get_bd_pins ps7_0_axi_periph/M05_ACLK] \
+  [get_bd_pins ps7_0_axi_periph/M06_ACLK] \
+  [get_bd_pins rx_capture_wrapper_0/s_axi_aclk]
   connect_bd_net -net processing_system7_0_FCLK_RESET0_N  [get_bd_pins processing_system7_0/FCLK_RESET0_N] \
   [get_bd_pins dds_rst_n_and/Op1] \
   [get_bd_pins rst_ps7_0_40M/ext_reset_in]
@@ -496,6 +523,8 @@ proc create_root_design { parentCell } {
   [get_bd_pins ps7_0_axi_periph/M04_ARESETN] \
   [get_bd_pins ps7_0_axi_periph/ARESETN] \
   [get_bd_pins ps7_0_axi_periph/M05_ARESETN] \
+  [get_bd_pins ps7_0_axi_periph/M06_ARESETN] \
+  [get_bd_pins rx_capture_wrapper_0/s_axi_aresetn] \
   [get_bd_pins debug_bridge_0/s_axi_aresetn]
   connect_bd_net -net slice_dds_en_Dout  [get_bd_pins slice_dds_en/Dout] \
   [get_bd_pins dds_tx_chain_wrapper_0/i_en]
@@ -515,6 +544,7 @@ proc create_root_design { parentCell } {
   assign_bd_address -offset 0x41230000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_lfm_start/S_AXI/Reg] -force
   assign_bd_address -offset 0x41240000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_lfm_stop/S_AXI/Reg] -force
   assign_bd_address -offset 0x43C00000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs debug_bridge_0/S_AXI/Reg0] -force
+  assign_bd_address -offset 0x42000000 -range 0x00020000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs rx_capture_wrapper_0/s_axi/reg0] -force
 
 
   # Restore current instance
